@@ -1,71 +1,142 @@
-// OpenWeatherMap API configuration
+// ===============================
+// OpenWeatherMap Configuration
+// ===============================
 const API_KEY = 'YOUR_API_KEY_HERE'; // Replace with your real key
 const API_URL = 'https://api.openweathermap.org/data/2.5/weather';
 
-// Fetch weather data using async/await
+let currentUnit = 'metric'; // metric = Celsius, imperial = Fahrenheit
+const weatherDisplay = document.getElementById('weather-display');
+
+// ===============================
+// Fetch Weather Data
+// ===============================
 async function getWeather(city) {
     if (!city || city.trim() === '') {
         showError('Please enter a city name.');
         return;
     }
 
-    const url = `${API_URL}?q=${encodeURIComponent(city)}&appid=${API_KEY}&units=metric`;
-
-    // Show loading message
-    document.getElementById('weather-display').innerHTML =
+    weatherDisplay.innerHTML =
         '<p class="loading">Loading weather data...</p>';
 
+    const url = `${API_URL}?q=${encodeURIComponent(city)}&appid=${API_KEY}&units=${currentUnit}`;
+
     try {
-        const response = await axios.get(url);
-        displayWeather(response.data);
-    } catch (error) {
-        if (error.response && error.response.status === 404) {
-            showError('City not found. Please check the spelling.');
-        } else {
-            showError('Unable to fetch weather data. Please try again later.');
+        const response = await fetch(url);
+
+        if (!response.ok) {
+            if (response.status === 404) {
+                throw new Error('City not found. Please check the spelling.');
+            }
+            throw new Error('Unable to fetch weather data.');
         }
+
+        const data = await response.json();
+
+        // Save last searched city
+        localStorage.setItem('lastCity', city);
+
+        displayWeather(data);
+
+    } catch (error) {
+        showError(error.message);
         console.error('Weather API Error:', error);
     }
 }
 
-// Display weather data
+// ===============================
+// Display Weather Data
+// ===============================
 function displayWeather(data) {
-    const cityName = data.name;
-    const temperature = Math.round(data.main.temp);
-    const description = data.weather[0].description;
-    const icon = data.weather[0].icon;
-    const humidity = data.main.humidity;
-    const windSpeed = data.wind.speed;
+    const {
+        name,
+        sys,
+        main,
+        weather,
+        wind
+    } = data;
+
+    const temperature = Math.round(main.temp);
+    const feelsLike = Math.round(main.feels_like);
+    const minTemp = Math.round(main.temp_min);
+    const maxTemp = Math.round(main.temp_max);
+    const description = weather[0].description;
+    const icon = weather[0].icon;
+    const humidity = main.humidity;
+    const pressure = main.pressure;
+    const windSpeed = wind.speed;
 
     const iconUrl = `https://openweathermap.org/img/wn/${icon}@2x.png`;
+    const unitSymbol = currentUnit === 'metric' ? '°C' : '°F';
 
     const weatherHTML = `
         <div class="weather-info">
-            <h2 class="city-name">${cityName}</h2>
+            <h2 class="city-name">${name}, ${sys.country}</h2>
             <img src="${iconUrl}" alt="${description}" class="weather-icon">
-            <div class="temperature">${temperature}°C</div>
+            
+            <div class="temperature">
+                ${temperature}${unitSymbol}
+            </div>
+
             <p class="description">${description}</p>
-            <p>💧 Humidity: ${humidity}%</p>
-            <p>🌬 Wind Speed: ${windSpeed} m/s</p>
+
+            <div class="extra-details">
+                <p>🌡 Feels Like: ${feelsLike}${unitSymbol}</p>
+                <p>⬇ Min: ${minTemp}${unitSymbol} | ⬆ Max: ${maxTemp}${unitSymbol}</p>
+                <p>💧 Humidity: ${humidity}%</p>
+                <p>🌬 Wind Speed: ${windSpeed} ${currentUnit === 'metric' ? 'm/s' : 'mph'}</p>
+                <p>🔽 Pressure: ${pressure} hPa</p>
+            </div>
+
+            <button onclick="toggleUnit()" class="unit-toggle">
+                Switch to ${currentUnit === 'metric' ? '°F' : '°C'}
+            </button>
         </div>
     `;
 
-    document.getElementById('weather-display').innerHTML = weatherHTML;
+    weatherDisplay.innerHTML = weatherHTML;
 }
 
-// Show error messages
+// ===============================
+// Toggle Temperature Unit
+// ===============================
+function toggleUnit() {
+    currentUnit = currentUnit === 'metric' ? 'imperial' : 'metric';
+
+    const lastCity = localStorage.getItem('lastCity');
+    if (lastCity) {
+        getWeather(lastCity);
+    }
+}
+
+// ===============================
+// Error Handling
+// ===============================
 function showError(message) {
-    document.getElementById('weather-display').innerHTML =
+    weatherDisplay.innerHTML =
         `<p class="error">${message}</p>`;
 }
 
-// Optional: Search button handler
+// ===============================
+// Search Handler
+// ===============================
 function handleSearch() {
-    const cityInput = document.getElementById('city-input').value;
+    const cityInput = document.getElementById('city-input').value.trim();
     getWeather(cityInput);
 }
 
-// Load default city on page load
+// Allow Enter key to search
+document.getElementById('city-input')
+    ?.addEventListener('keypress', function (e) {
+        if (e.key === 'Enter') {
+            handleSearch();
+        }
+    });
+
+// ===============================
+// Load Last Searched City
+// ===============================
 window.addEventListener('DOMContentLoaded', () => {
-    getWeather('London');
+    const lastCity = localStorage.getItem('lastCity') || 'London';
+    getWeather(lastCity);
 });
